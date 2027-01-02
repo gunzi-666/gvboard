@@ -91,7 +91,7 @@ export const configGroups: ConfigGroup[] = [
         key: 'captcha_type',
         label: '验证服务',
         kind: 'select',
-        help: '原 v2board 兼容接口（/api/v1）只支持 Google reCAPTCHA，选择 Cloudflare Turnstile 时兼容接口仍按 reCAPTCHA 密钥校验。',
+        help: '原版兼容接口（/api/v1）只支持 Google reCAPTCHA，选择 Cloudflare Turnstile 时兼容接口仍按 reCAPTCHA 密钥校验。',
         options: sel(['recaptcha', 'Google reCAPTCHA'], ['turnstile', 'Cloudflare Turnstile']),
         showIf: 'recaptcha_enable',
       },
