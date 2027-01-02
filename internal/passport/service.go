@@ -39,8 +39,10 @@ type Service struct {
 	Settings *setting.Service
 	Auth     *auth.Service
 	Mail     MailDispatcher
-	Captcha  captcha.Verifier
-	I18n     *i18n.Translator
+	Captcha  captcha.Verifier // Google reCAPTCHA
+	// Turnstile Cloudflare Turnstile，为 nil 时选择 Turnstile 的验证一律失败。
+	Turnstile captcha.Verifier
+	I18n      *i18n.Translator
 	// Hooks 插件事件（注册、登录），可为 nil。
 	Hooks hook.Hooks
 	Now   func() time.Time
@@ -100,11 +102,19 @@ func (s *Service) incr(ctx context.Context, key string, ttl time.Duration) error
 	return err
 }
 
-func (s *Service) checkCaptcha(ctx context.Context, response string) error {
+// checkCaptcha typ 为空时使用系统设置的验证服务（captcha_type）。
+func (s *Service) checkCaptcha(ctx context.Context, typ, response string) error {
 	if !s.Settings.Bool("recaptcha_enable") {
 		return nil
 	}
-	if !s.Captcha.Verify(ctx, s.Settings.String("recaptcha_key"), response) {
+	if typ == "" {
+		typ = s.Settings.String("captcha_type")
+	}
+	v, secret := s.Captcha, s.Settings.String("recaptcha_key")
+	if typ == captcha.TypeTurnstile {
+		v, secret = s.Turnstile, s.Settings.String("turnstile_secret_key")
+	}
+	if v == nil || !v.Verify(ctx, secret, response) {
 		return errCaptcha
 	}
 	return nil
@@ -149,6 +159,8 @@ type RegisterInput struct {
 	InviteCode string `json:"invite_code" form:"invite_code"`
 	EmailCode  string `json:"email_code" form:"email_code"`
 	Captcha    string `json:"captcha" form:"captcha"`
+	// CaptchaType 指定验证服务，为空时使用系统设置；兼容接口固定为 reCAPTCHA（原版前端只支持 reCAPTCHA）。
+	CaptchaType string `json:"-" form:"-"`
 }
 
 // Register 注册。检查顺序与原项目一致。
@@ -172,7 +184,7 @@ func (s *Service) Register(ctx context.Context, in RegisterInput, cl Client) (*A
 			return nil, errRegisterLimit.With(map[string]any{"minute": expire})
 		}
 	}
-	if err := s.checkCaptcha(ctx, in.Captcha); err != nil {
+	if err := s.checkCaptcha(ctx, in.CaptchaType, in.Captcha); err != nil {
 		return nil, err
 	}
 	if err := s.checkEmailPolicy(in.Email); err != nil {
@@ -457,6 +469,8 @@ type EmailCodeInput struct {
 	Email   string `json:"email" form:"email"`
 	Scene   string `json:"scene" form:"scene"`
 	Captcha string `json:"captcha" form:"captcha"`
+	// CaptchaType 同 RegisterInput.CaptchaType。
+	CaptchaType string `json:"-" form:"-"`
 }
 
 // SendEmailCode 发送邮箱验证码。
@@ -487,7 +501,7 @@ func (s *Service) SendEmailCode(ctx context.Context, in EmailCodeInput, cl Clien
 		}
 	}
 
-	if err := s.checkCaptcha(ctx, in.Captcha); err != nil {
+	if err := s.checkCaptcha(ctx, in.CaptchaType, in.Captcha); err != nil {
 		return err
 	}
 	if err := s.checkEmailPolicy(in.Email); err != nil {

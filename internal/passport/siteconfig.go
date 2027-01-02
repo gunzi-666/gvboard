@@ -1,6 +1,9 @@
 package passport
 
-import "gvboard/internal/setting"
+import (
+	"gvboard/internal/captcha"
+	"gvboard/internal/setting"
+)
 
 // SiteConfig 前端需要的公开站点配置（对应原项目 guest/comm/config，字段为 Gvboard 自有命名）。
 // 不分离部署时由页面渲染注入 HTML，分离部署时通过原生 API 提供（决策 D11）。
@@ -27,6 +30,8 @@ type RegisterInfo struct {
 	InviteRequired bool     `json:"invite_required"`
 	EmailSuffixes  []string `json:"email_suffixes"` // 为空表示不限制邮箱后缀
 	CaptchaKey     string   `json:"captcha_key"`    // 为空表示未开启人机验证
+	// CaptchaType 验证服务：recaptcha（Google reCAPTCHA v2）或 turnstile（Cloudflare Turnstile）。
+	CaptchaType string `json:"captcha_type"`
 }
 
 // BuildSiteConfig 根据当前设置生成公开站点配置。
@@ -50,8 +55,16 @@ func BuildSiteConfig(s *setting.Service) SiteConfig {
 	if s.Bool("email_whitelist_enable") {
 		cfg.Register.EmailSuffixes = s.Strings("email_whitelist_suffix")
 	}
+	cfg.Register.CaptchaType = s.String("captcha_type")
+	if cfg.Register.CaptchaType != captcha.TypeTurnstile {
+		cfg.Register.CaptchaType = captcha.TypeReCaptcha
+	}
 	if s.Bool("recaptcha_enable") {
-		cfg.Register.CaptchaKey = s.String("recaptcha_site_key")
+		if cfg.Register.CaptchaType == captcha.TypeTurnstile {
+			cfg.Register.CaptchaKey = s.String("turnstile_site_key")
+		} else {
+			cfg.Register.CaptchaKey = s.String("recaptcha_site_key")
+		}
 	}
 	return cfg
 }

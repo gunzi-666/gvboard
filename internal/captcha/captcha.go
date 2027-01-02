@@ -1,4 +1,4 @@
-// Package captcha 人机验证，对应原项目使用的 google/recaptcha。
+// Package captcha 人机验证：Google reCAPTCHA（对应原项目使用的 google/recaptcha）与 Cloudflare Turnstile。
 package captcha
 
 import (
@@ -11,6 +11,12 @@ import (
 	"time"
 )
 
+// 验证服务（系统设置 captcha_type）。
+const (
+	TypeReCaptcha = "recaptcha"
+	TypeTurnstile = "turnstile"
+)
+
 // Verifier 校验前端提交的验证结果。
 type Verifier interface {
 	Verify(ctx context.Context, secret, response string) bool
@@ -19,19 +25,27 @@ type Verifier interface {
 // DefaultEndpoint 与原项目所用 google/recaptcha 库的默认地址一致。
 const DefaultEndpoint = "https://www.google.com/recaptcha/api/siteverify"
 
-// ReCaptcha 调用 Google reCAPTCHA 校验接口。
-type ReCaptcha struct {
+// TurnstileEndpoint Cloudflare Turnstile 校验地址。
+const TurnstileEndpoint = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+
+// Siteverify 调用 siteverify 校验接口；reCAPTCHA 与 Turnstile 的请求与响应格式相同。
+type Siteverify struct {
 	Endpoint string
 	Client   *http.Client
 }
 
-// NewReCaptcha 创建校验器，请求超时 10 秒。
-func NewReCaptcha() *ReCaptcha {
-	return &ReCaptcha{Endpoint: DefaultEndpoint, Client: &http.Client{Timeout: 10 * time.Second}}
+// NewReCaptcha 创建 Google reCAPTCHA 校验器，请求超时 10 秒。
+func NewReCaptcha() *Siteverify {
+	return &Siteverify{Endpoint: DefaultEndpoint, Client: &http.Client{Timeout: 10 * time.Second}}
+}
+
+// NewTurnstile 创建 Cloudflare Turnstile 校验器，请求超时 10 秒。
+func NewTurnstile() *Siteverify {
+	return &Siteverify{Endpoint: TurnstileEndpoint, Client: &http.Client{Timeout: 10 * time.Second}}
 }
 
 // Verify 网络错误、响应异常一律视为校验失败（与原项目一致）。
-func (r *ReCaptcha) Verify(ctx context.Context, secret, response string) bool {
+func (r *Siteverify) Verify(ctx context.Context, secret, response string) bool {
 	if secret == "" || response == "" {
 		return false
 	}

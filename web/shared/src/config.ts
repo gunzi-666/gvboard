@@ -17,6 +17,8 @@ export interface RegisterInfo {
   invite_required: boolean
   email_suffixes: string[]
   captcha_key: string
+  /** 人机验证服务：recaptcha 或 turnstile */
+  captcha_type?: string
 }
 
 export interface BaseConfig {

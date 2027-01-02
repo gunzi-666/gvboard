@@ -78,9 +78,10 @@ func newServeCmd() *cobra.Command {
 				Settings: a.Settings,
 				Auth:     a.Auth,
 				Mail:     a.Mail,
-				Captcha:  captcha.NewReCaptcha(),
-				I18n:     a.I18n,
-				Hooks:    sv.plugins,
+				Captcha:   captcha.NewReCaptcha(),
+				Turnstile: captcha.NewTurnstile(),
+				I18n:      a.I18n,
+				Hooks:     sv.plugins,
 			}
 			users := &usercenter.Service{DB: a.DB, Settings: a.Settings, Auth: a.Auth, Subscriptions: subs}
 			nodes := &node.Service{DB: a.DB, Cache: a.Cache, Settings: a.Settings, Log: a.Log.Named("node")}

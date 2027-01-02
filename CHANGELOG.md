@@ -2,6 +2,17 @@
 
 发布新版本时在最上方添加一段 `## v版本号`，推送同名标签后发布流程会取这一段作为 Release 说明（段内标题会升一级显示）。
 
+## v0.1.26
+
+### 升级须知
+
+- 本版本没有数据库变更，替换程序后重启即可。
+
+### 新功能
+
+- 人机验证新增 Cloudflare Turnstile：系统设置 → 安全 →“防机器人”开启后可在“验证服务”中选择 Google reCAPTCHA 或 Cloudflare Turnstile，两套密钥分开保存，切换不会丢失另一套。内置用户端（默认与 Pro）的注册、找回密码页面会按所选服务显示验证组件。原 v2board 兼容接口（`/api/v1`）仍只支持 reCAPTCHA：使用原版前端且选择 Turnstile 时，需要同时填写 reCAPTCHA 密钥。
+- 公开站点配置 `register` 新增 `captcha_type`（`recaptcha` / `turnstile`），自定义主题可据此加载对应的验证组件。
+
 ## v0.1.25
 
 ### 升级须知

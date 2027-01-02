@@ -7,6 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"gvboard/internal/captcha"
 	"gvboard/internal/passport"
 	"gvboard/internal/subscription"
 )
@@ -64,6 +65,8 @@ func (m *Module) register(c *gin.Context) {
 		InviteCode: in.str("invite_code"),
 		EmailCode:  in.str("email_code"),
 		Captcha:    in.str("recaptcha_data"),
+		// 原版前端只支持 reCAPTCHA，系统选择 Turnstile 时兼容接口仍用 reCAPTCHA 的密钥校验。
+		CaptchaType: captcha.TypeReCaptcha,
 	}, m.client(c))
 	m.respondAuth(c, res, err)
 }
@@ -155,7 +158,7 @@ func (m *Module) sendEmailVerify(c *gin.Context) {
 		}
 	}
 	err := m.Passport.SendEmailCode(c.Request.Context(), passport.EmailCodeInput{
-		Email: in.str("email"), Scene: scene, Captcha: in.str("recaptcha_data"),
+		Email: in.str("email"), Scene: scene, Captcha: in.str("recaptcha_data"), CaptchaType: captcha.TypeReCaptcha,
 	}, m.client(c))
 	m.respond(c, true, err)
 }

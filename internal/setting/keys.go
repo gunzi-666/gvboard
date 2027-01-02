@@ -347,6 +347,10 @@ var defs = []Def{
 	{Key: "recaptcha_enable", Type: TypeBool, Default: 0, Group: GroupSafe},
 	{Key: "recaptcha_key", Type: TypeString, Default: "", Group: GroupSafe, Secret: true},
 	{Key: "recaptcha_site_key", Type: TypeString, Default: "", Group: GroupSafe},
+	// Gvboard 新增（决策 D102）：人机验证服务可选 Cloudflare Turnstile，两套密钥分开保存；开关仍为 recaptcha_enable。
+	{Key: "captcha_type", Type: TypeString, Default: "recaptcha", Group: GroupSafe, Validate: oneOf("recaptcha", "turnstile")},
+	{Key: "turnstile_secret_key", Type: TypeString, Default: "", Group: GroupSafe, Secret: true},
+	{Key: "turnstile_site_key", Type: TypeString, Default: "", Group: GroupSafe},
 	{Key: "register_limit_by_ip_enable", Type: TypeBool, Default: 0, Group: GroupSafe},
 	{Key: "register_limit_count", Type: TypeInt, Default: 3, Group: GroupSafe},
 	{Key: "register_limit_expire", Type: TypeInt, Default: 60, Group: GroupSafe},

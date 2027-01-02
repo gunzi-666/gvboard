@@ -98,7 +98,7 @@ async function submit() {
     <FormItem :label="reg.invite_required ? t('auth.inviteCode') : t('auth.inviteCodeOptional')">
       <Input v-model="form.invite_code" :disabled="fromLink" class="h-10" />
     </FormItem>
-    <Captcha v-if="reg.captcha_key" ref="captchaRef" v-model="captcha" :site-key="reg.captcha_key" />
+    <Captcha v-if="reg.captcha_key" ref="captchaRef" v-model="captcha" :site-key="reg.captcha_key" :type="reg.captcha_type" />
     <label v-if="cfg.site.terms_url" class="flex items-center gap-2 text-sm">
       <Checkbox v-model="agree" />
       <span>

@@ -15,8 +15,8 @@ export interface ConfigField {
   /** 与 key 同行显示的第二个输入框（如 APP 版本号 + 下载地址） */
   key2?: string
   placeholder2?: string
-  /** 仅当该开关键为开启时显示 */
-  showIf?: string
+  /** 显示条件：开关键名（开启时显示）或 "键=值"；数组表示全部满足 */
+  showIf?: string | string[]
 }
 
 export interface ConfigGroup {
@@ -86,9 +86,19 @@ export const configGroups: ConfigGroup[] = [
         placeholder: '输入后缀域名后回车',
         showIf: 'email_whitelist_enable',
       },
-      { key: 'recaptcha_enable', label: '防机器人', kind: 'switch', help: '开启后将会使用Google reCAPTCHA防止机器人。' },
-      { key: 'recaptcha_key', label: '密钥', kind: 'password', help: '在Google reCAPTCHA申请的密钥。', placeholder: '请输入', showIf: 'recaptcha_enable' },
-      { key: 'recaptcha_site_key', label: '网站密钥', kind: 'text', help: '在Google reCAPTCHA申请的网站密钥。', placeholder: '请输入', showIf: 'recaptcha_enable' },
+      { key: 'recaptcha_enable', label: '防机器人', kind: 'switch', help: '开启后注册和找回密码需要通过人机验证，防止机器人。' },
+      {
+        key: 'captcha_type',
+        label: '验证服务',
+        kind: 'select',
+        help: '原 v2board 兼容接口（/api/v1）只支持 Google reCAPTCHA，选择 Cloudflare Turnstile 时兼容接口仍按 reCAPTCHA 密钥校验。',
+        options: sel(['recaptcha', 'Google reCAPTCHA'], ['turnstile', 'Cloudflare Turnstile']),
+        showIf: 'recaptcha_enable',
+      },
+      { key: 'recaptcha_key', label: '密钥', kind: 'password', help: '在Google reCAPTCHA申请的密钥。', placeholder: '请输入', showIf: ['recaptcha_enable', 'captcha_type=recaptcha'] },
+      { key: 'recaptcha_site_key', label: '网站密钥', kind: 'text', help: '在Google reCAPTCHA申请的网站密钥。', placeholder: '请输入', showIf: ['recaptcha_enable', 'captcha_type=recaptcha'] },
+      { key: 'turnstile_secret_key', label: '密钥', kind: 'password', help: '在Cloudflare Turnstile申请的密钥（Secret Key）。', placeholder: '请输入', showIf: ['recaptcha_enable', 'captcha_type=turnstile'] },
+      { key: 'turnstile_site_key', label: '网站密钥', kind: 'text', help: '在Cloudflare Turnstile申请的网站密钥（Site Key）。', placeholder: '请输入', showIf: ['recaptcha_enable', 'captcha_type=turnstile'] },
       {
         key: 'register_limit_by_ip_enable',
         label: 'IP注册限制',

@@ -18,6 +18,7 @@ import (
 
 	"gvboard/internal/auth"
 	"gvboard/internal/cache"
+	"gvboard/internal/captcha"
 	"gvboard/internal/config"
 	"gvboard/internal/hook"
 	"gvboard/internal/httpx"
@@ -56,17 +57,22 @@ func (f *fakeMail) last(t *testing.T) mail.Payload {
 	return f.sent[len(f.sent)-1]
 }
 
-type fakeCaptcha struct{ ok bool }
+type fakeCaptcha struct {
+	ok     bool
+	secret string // 最近一次校验使用的密钥
+}
 
 func (f *fakeCaptcha) Verify(_ context.Context, secret, response string) bool {
+	f.secret = secret
 	return f.ok && secret != "" && response != ""
 }
 
 type env struct {
-	svc     *Service
-	db      *gorm.DB
-	mail    *fakeMail
-	captcha *fakeCaptcha
+	svc       *Service
+	db        *gorm.DB
+	mail      *fakeMail
+	captcha   *fakeCaptcha
+	turnstile *fakeCaptcha
 }
 
 func newEnv(t *testing.T, driver string) *env {
@@ -81,11 +87,11 @@ func newEnv(t *testing.T, driver string) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{db: db, mail: &fakeMail{}, captcha: &fakeCaptcha{}}
+	e := &env{db: db, mail: &fakeMail{}, captcha: &fakeCaptcha{}, turnstile: &fakeCaptcha{}}
 	e.svc = &Service{
 		DB: db, Cache: c, Settings: st, I18n: tr,
 		Auth: auth.New(db, c, "base64:cGFzc3BvcnQtdGVzdC1rZXktMDEyMzQ1Ng=="),
-		Mail: e.mail, Captcha: e.captcha,
+		Mail: e.mail, Captcha: e.captcha, Turnstile: e.turnstile,
 	}
 	return e
 }
@@ -247,10 +253,36 @@ func testRegisterPolicy(t *testing.T, e *env) {
 	e.set(t, map[string]any{"email_gmail_limit_enable": 0, "recaptcha_enable": 1, "recaptcha_key": "secret"})
 	wantErr(t, reg("c@x.com"), errCaptcha)
 	e.captcha.ok = true
-	if err := reg("c@x.com"); err != nil {
+	if err := reg("c@x.com"); err != nil || e.captcha.secret != "secret" {
+		t.Fatal(err, e.captcha.secret)
+	}
+
+	// Turnstile：改用 Turnstile 校验器与密钥，reCAPTCHA 通过也不算数
+	if err := e.svc.Settings.Set(ctx, map[string]any{"captcha_type": "hcaptcha"}); err == nil {
+		t.Fatal("验证服务只能是 recaptcha 或 turnstile")
+	}
+	e.set(t, map[string]any{"captcha_type": "turnstile", "turnstile_secret_key": "ts-secret"})
+	wantErr(t, reg("t1@x.com"), errCaptcha)
+	if e.turnstile.secret != "ts-secret" {
+		t.Fatalf("应使用 Turnstile 密钥: %q", e.turnstile.secret)
+	}
+	e.turnstile.ok = true
+	if err := reg("t1@x.com"); err != nil {
 		t.Fatal(err)
 	}
-	e.set(t, map[string]any{"recaptcha_enable": 0, "stop_register": 1})
+	// 兼容接口固定使用 reCAPTCHA
+	e.turnstile.ok, e.captcha.secret = false, ""
+	if _, err := e.svc.Register(ctx, RegisterInput{Email: "t2@x.com", Password: "password123", Captcha: "c", CaptchaType: captcha.TypeReCaptcha}, cl); err != nil || e.captcha.secret != "secret" {
+		t.Fatal("指定 reCAPTCHA 时应使用 reCAPTCHA 校验", err)
+	}
+	e.captcha.ok = false
+	if err := e.svc.SendEmailCode(ctx, EmailCodeInput{Email: "t3@x.com", Captcha: "c", CaptchaType: captcha.TypeReCaptcha}, cl); !errors.Is(err, errCaptcha) {
+		t.Fatalf("发送验证码也应按指定的验证服务校验: %v", err)
+	}
+	e.svc.Turnstile = nil
+	wantErr(t, reg("t4@x.com"), errCaptcha)
+	e.svc.Turnstile, e.captcha.ok = e.turnstile, true
+	e.set(t, map[string]any{"captcha_type": "recaptcha", "recaptcha_enable": 0, "stop_register": 1})
 	wantErr(t, reg("d@x.com"), errRegisterClosed)
 	e.set(t, map[string]any{"stop_register": 0})
 
@@ -582,13 +614,27 @@ func testHTTP(t *testing.T, e *env) {
 		Data SiteConfig `json:"data"`
 	}
 	_ = json.Unmarshal(w.Body.Bytes(), &site)
-	if w.Code != 200 || site.Data.Site.Name != "Gvboard" || !site.Data.Site.Home || site.Data.Register.CaptchaKey != "site-key" || len(site.Data.Register.EmailSuffixes) == 0 {
+	if w.Code != 200 || site.Data.Site.Name != "Gvboard" || !site.Data.Site.Home || site.Data.Register.CaptchaKey != "site-key" ||
+		site.Data.Register.CaptchaType != "recaptcha" || len(site.Data.Register.EmailSuffixes) == 0 {
 		t.Errorf("公开站点配置不正确（首页默认开启）: %s", w.Body)
 	}
-	for _, leak := range []string{"secret-key", "is_email_verify", "recaptcha", "v2board"} {
+	for _, leak := range []string{"secret-key", "is_email_verify", "is_recaptcha", "recaptcha_site_key", "v2board"} {
 		if strings.Contains(strings.ToLower(w.Body.String()), strings.ToLower(leak)) {
 			t.Errorf("公开站点配置不应包含 %q: %s", leak, w.Body)
 		}
+	}
+	e.set(t, map[string]any{"captcha_type": "turnstile", "turnstile_site_key": "ts-site", "turnstile_secret_key": "ts-secret"})
+	w = do(api, "GET", "/api/t1/site", "", nil)
+	site.Data = SiteConfig{}
+	_ = json.Unmarshal(w.Body.Bytes(), &site)
+	if site.Data.Register.CaptchaType != "turnstile" || site.Data.Register.CaptchaKey != "ts-site" || strings.Contains(w.Body.String(), "ts-secret") {
+		t.Errorf("选择 Turnstile 时应下发 Turnstile 网站密钥且不含密钥: %s", w.Body)
+	}
+	e.set(t, map[string]any{"recaptcha_enable": 0})
+	site.Data = SiteConfig{}
+	_ = json.Unmarshal(do(api, "GET", "/api/t1/site", "", nil).Body.Bytes(), &site)
+	if site.Data.Register.CaptchaKey != "" || site.Data.Register.CaptchaType != "turnstile" {
+		t.Errorf("关闭人机验证后不应下发网站密钥: %+v", site.Data.Register)
 	}
 	e.set(t, map[string]any{"home_enable": 0})
 	site.Data = SiteConfig{}

@@ -39,7 +39,7 @@ async function submit() {
     <FormItem :label="t('auth.email')">
       <Input v-model="form.email" type="email" autocomplete="email" class="h-10" />
     </FormItem>
-    <Captcha v-if="cfg.register.captcha_key" ref="captchaRef" v-model="captcha" :site-key="cfg.register.captcha_key" />
+    <Captcha v-if="cfg.register.captcha_key" ref="captchaRef" v-model="captcha" :site-key="cfg.register.captcha_key" :type="cfg.register.captcha_type" />
     <FormItem :label="t('auth.emailCode')">
       <div class="flex gap-2">
         <Input v-model="form.email_code" maxlength="6" inputmode="numeric" autocomplete="one-time-code" class="h-10 flex-1" />
